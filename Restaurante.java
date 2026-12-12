@@ -1,4 +1,6 @@
 
+import java.util.Random;
+import java.util.Scanner;
 import java.util.concurrent.Semaphore;
 
 public class Restaurante {
@@ -81,4 +83,100 @@ public class Restaurante {
         }
     }
 
+    // ------------------CLIENTE----------
+    static class Cliente extends Thread {
+
+        Cliente(int id) {
+            super("Cliente " + id);             
+        }
+
+        @Override
+        public void run() {
+            Random r = new Random();
+            String id = getName();
+            try {
+                
+                System.out.println(id + ": entra y esta decidiendo...");
+                sleep(10 * SEGUNDO);            
+                boolean quierePizza = r.nextBoolean();
+                int quiere = r.nextInt(4) + 1;          
+                String producto = quierePizza ? "pizza(s)" : "bocadillo(s)";
+                Semaphore sem = quierePizza ? semPizzas : semBocadillos;
+                System.out.println(id + ": quiere " + quiere + " " + producto);
+
+                int falta = quiere;
+                while (falta > 0) {
+                    sem.acquire();                      
+                    int coge;
+                    if (quierePizza) {
+                        coge = Math.min(pizzasMostrador, falta);
+                        pizzasMostrador -= coge;
+                    } else {
+                        coge = Math.min(bocadillosMostrador, falta);
+                        bocadillosMostrador -= coge;
+                    }
+                    sem.release();                      
+
+                    falta -= coge;
+                    System.out.println(id + ": coge " + coge + " " + producto
+                            + ", le faltan " + falta);
+
+                    if (falta > 0) {
+                        sleep(10 * SEGUNDO);
+                    }
+                }
+
+                int total = quiere * (quierePizza ? PRECIO_PIZZA : PRECIO_BOCADILLO);
+
+                semCaja.acquire();
+                if (quierePizza) {
+                    pizzasVendidas += quiere;
+                } else {
+                    bocadillosVendidos += quiere;
+                }
+                recaudado += total;
+                semCaja.release();
+
+                System.out.println(id + ": paga " + total
+                        + " € y se despide. ¡Adiós!");
+            } catch (InterruptedException e) {
+                e.printStackTrace();
+            }
+        }
+    }
+
+    // ------------------ MAIN------------------
+    public static void main(String[] args) throws InterruptedException {
+        Scanner sc = new Scanner(System.in);
+        System.out.print("¿Cuántos clientes entran en el restaurante? ");
+        int numClientes = sc.nextInt();
+        sc.close();
+
+        
+        Pizzero pizzero = new Pizzero();
+        Bocatero bocatero = new Bocatero();
+        pizzero.start();
+        bocatero.start();
+
+        
+        Cliente[] clientes = new Cliente[numClientes];
+        for (int i = 0; i < numClientes; i++) {
+            clientes[i] = new Cliente(i + 1);
+            clientes[i].start();
+        }
+   
+        for (Cliente c : clientes) {
+            c.join();
+        }
+
+        abierto = false;
+        System.out.println("RESTAURANTE: todos los clientes servidos. Cerramos.");
+        pizzero.join();
+        bocatero.join();
+
+        System.out.println("========== RESUMEN DEL DÍA ==========");
+        System.out.println("Pizzas vendidas:     " + pizzasVendidas);
+        System.out.println("Bocadillos vendidos: " + bocadillosVendidos);
+        System.out.println("Recaudado:           " + recaudado + " €");
+    }
 }
